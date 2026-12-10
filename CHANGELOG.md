@@ -1,5 +1,13 @@
 # Changes
 
+## 0.7.15 (standalone boundary hardening)
+
+- Reject nonnumeric, boolean, and extreme timing inputs without leaking Python conversion exceptions in decoding or sync acquisition. Invalid calibration remains atomic.
+- Enforce strict indexed memory bounds for SETIX and INCIX; preserve state on rejection. Default wrapping remains unchanged.
+- Preserve arbitrary integer operands and existing overflow flag semantics for compatibility.
+- Add six regression tests (including parameterised malformed timing cases).
+- Keep PLT1 wire format and legacy module filename unchanged.
+
 ## 0.7.14
 
 The module stays named `PauseLang_v0_7_13.py` for import compatibility.

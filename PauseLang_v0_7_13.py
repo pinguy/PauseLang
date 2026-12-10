@@ -1,8 +1,8 @@
 """
-PauseLang v0.7.14 (legacy module filename retained)
+PauseLang v0.7.15 (legacy module filename retained)
 =========================
 A bounded stack VM with a temporally encoded instruction/control stream.
-See CHANGELOG.md for v0.7.14 fixes and benchmarks/RESULTS.md for measurements.
+See CHANGELOG.md for v0.7.15 fixes and benchmarks/RESULTS.md for measurements.
 The module filename is retained for compatibility with existing imports.
 """
 
@@ -18,7 +18,7 @@ import re
 
 # === FORMAL SPECIFICATION ===
 SPEC = {
-    'version': '0.7.14',
+    'version': '0.7.15',
     'word_size': 32,
     'overflow': 'wrap',
     'division': 'truncate',
@@ -39,6 +39,16 @@ MOD2: Always positive remainder [0, |b|).
 """
 
 # === TIME QUANTIZATION ===
+
+def _positive_finite_pause(value):
+    """Validate numeric timing inputs without leaking conversion exceptions."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return isfinite(value) and value > 0
+    except (OverflowError, TypeError, ValueError):
+        return False
+
 
 class TimeQuantizer:
     """Decode only uniquely accepted symbols; calibration is per VM/session.
@@ -73,11 +83,19 @@ class TimeQuantizer:
         return round(self.adjusted(pause) / self.quantum) * self.quantum
 
     def in_guard_band(self, pause: float, target: float) -> bool:
-        if not isfinite(pause) or pause <= 0:
+        if not _positive_finite_pause(pause):
             return False
-        adjusted_us = int(round(self.adjusted(pause) * 1_000_000))
-        target_us = int(round(target * 1_000_000))
-        guard_us = int(round(self.guard_band * 1_000_000))
+        try:
+            adjusted = self.adjusted(pause) * 1_000_000
+            target_scaled = target * 1_000_000
+            guard_scaled = self.guard_band * 1_000_000
+            if not all(isfinite(x) for x in (adjusted, target_scaled, guard_scaled)):
+                return False
+            adjusted_us = round(adjusted)
+            target_us = round(target_scaled)
+            guard_us = round(guard_scaled)
+        except (OverflowError, TypeError, ValueError, ZeroDivisionError):
+            return False
         return abs(adjusted_us - target_us) <= guard_us
 
     def decode(self, pause: float):
@@ -89,7 +107,7 @@ class TimeQuantizer:
     def calibration_parameters(self, sync_pauses: List[float]):
         expected = SPEC['sync_phrase']
         if (len(sync_pauses) != len(expected) or len(expected) < 2
-                or any(not isfinite(p) or p <= 0 for p in sync_pauses)):
+                or any(not _positive_finite_pause(p) for p in sync_pauses)):
             return None
         scale = 1.0
         if self.calibration == 'affine':
@@ -98,7 +116,7 @@ class TimeQuantizer:
                 return None
             scale = (sync_pauses[-1] - sync_pauses[0]) / baseline
         offset = sum(p - scale * e for p, e in zip(sync_pauses, expected)) / len(expected)
-        if not (0.9 <= scale <= 1.1) or abs(offset) > 0.020:
+        if not (0.9 <= scale <= 1.1) or not isfinite(offset) or abs(offset) > 0.020:
             return None
         # Residual acceptance uses the same canonical-time guard as decode.
         if any(abs((p - offset) / scale - e) > self.guard_band + 0.0000005
@@ -557,7 +575,11 @@ class PauseLangVM:
                 self.push_trap(TrapCode.STACK_UNDERFLOW)
                 result = "STACK_UNDERFLOW"
             else:
-                stack_value = self.state.stack.pop()
+                stack_value = self.state.stack[-1]
+                if self.memory_mode == 'strict' and not 0 <= stack_value < SPEC['max_memory_slots']:
+                    self.push_trap(TrapCode.INVALID_MEMORY)
+                    return 'INVALID_MEMORY'
+                self.state.stack.pop()
                 self.state.ix = stack_value % SPEC['max_memory_slots']
                 result = f"IX={self.state.ix}"
         elif opcode == 'LOADI':
@@ -578,6 +600,9 @@ class PauseLangVM:
                 self.state.memory[self.state.ix] = v
                 result = f"STORED {v} at mem[{self.state.ix}]"
         elif opcode == 'INCIX':
+            if self.memory_mode == 'strict' and self.state.ix + 1 >= SPEC['max_memory_slots']:
+                self.push_trap(TrapCode.INVALID_MEMORY)
+                return 'INVALID_MEMORY'
             self.state.ix = (self.state.ix + 1) % SPEC['max_memory_slots']
             result = f"IX={self.state.ix}"
         elif opcode == 'GETIX':
@@ -1183,7 +1208,7 @@ if __name__ == "__main__":
     # without changing the caller's encoding or crashing an otherwise valid run.
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(errors='backslashreplace')
-    print("Running PauseLang v0.7.14 test suite...\n")
+    print("Running PauseLang v0.7.15 test suite...\n")
     import unittest
     from pathlib import Path
     suite = unittest.defaultTestLoader.discover(str(Path(__file__).parent / 'tests'),
@@ -1203,7 +1228,7 @@ if __name__ == "__main__":
 
     print("\n" + "═" * 60)
     if failed == 0:
-        print("✅ ALL TESTS PASSED — v0.7.14")
+        print("✅ ALL TESTS PASSED — v0.7.15")
         print("   Ready for low-power IoT side-channel experiments!")
     else:
         print(f"❌ {failed} test(s) failed")

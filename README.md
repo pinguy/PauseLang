@@ -1,6 +1,6 @@
 # ⏸️ PauseLang
 
-**PauseLang v0.7.14** is a tiny experimental virtual machine where **instruction identity is encoded by pause duration**.
+**PauseLang v0.7.15** is a tiny experimental virtual machine where **instruction identity is encoded by pause duration**.
 
 The operand stream still carries ordinary integer values; the timing stream says what to *do* with them. A `45 ms` pause means `PUSH`, `100 ms` means `ADD2`, `150 ms` means `HALT`, and so on. In other words: the data is data, but the opcodes are rhythm.
 
@@ -8,7 +8,7 @@ PauseLang is mainly an experiment in **temporal computing, side-band control, ti
 
 ## Current status
 
-v0.7.14 currently includes:
+v0.7.15 currently includes:
 
 - a stack-based VM with 32-bit wrapping arithmetic;
 - stream, stack, hybrid, control-flow, and system instructions;
@@ -210,7 +210,7 @@ CONST 66
 STOREI
 ```
 
-`LOADI` returns `0` for an uninitialised slot. `INCIX` wraps around the configured memory size.
+`LOADI` returns `0` for an uninitialised slot. `INCIX` wraps around the configured memory size in default `wrap` mode. In `strict` mode, out-of-range `SETIX` and `INCIX` trap without changing IX or consuming the rejected index. The in-process VM accepts arbitrary Python integer operands; arithmetic results wrap to signed 32 bits where specified. TCP operands are limited to signed 32 bits.
 
 ## Safety and traps
 
